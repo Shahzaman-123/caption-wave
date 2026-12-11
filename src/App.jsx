@@ -137,7 +137,13 @@ function drawCreatorCaption(ctx, project, seg, t, W, H) {
       } else { // core with a light-sheen gradient (CC Light Sweep feel)
         const g = ctx.createLinearGradient(0, -fs * 0.5, 0, fs * 0.5);
         g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#ffffff'); g.addColorStop(1, '#e9e9e9');
-        ctx.shadowBlur = 0; ctx.fillStyle = g; ctx.fillText(item.text, 0, 0);
+        ctx.shadowBlur = 0;
+        if (style === 'devin-jatho') { // WEIGHT FIX 11 Dec: same-colour stroke fattens the
+          ctx.lineWidth = fs * 0.07; ctx.lineJoin = 'round'; // glyphs, matching the CSS preview
+          ctx.strokeStyle = project.color || '#ffffff';
+          ctx.strokeText(item.text, 0, 0);
+        }
+        ctx.fillStyle = g; ctx.fillText(item.text, 0, 0);
       }
       ctx.restore();
       x += item.w + measured[li].gap;
