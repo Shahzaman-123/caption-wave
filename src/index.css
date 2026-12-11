@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Nastaliq+Urdu:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@800;900&family=Noto+Nastaliq+Urdu:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&display=swap');
 @import "tailwindcss";
 
 body { font-family: 'Inter', system-ui, sans-serif; background: #f6f7fb; color: #111827; }
@@ -11,6 +11,29 @@ body { font-family: 'Inter', system-ui, sans-serif; background: #f6f7fb; color: 
 @keyframes cw-zoom { from { transform: scale(1.7); opacity: 0 } to { transform: scale(1); opacity: 1 } }
 @keyframes cw-glow { 0%,100% { text-shadow: 0 0 8px currentColor, 0 0 24px currentColor } 50% { text-shadow: 0 0 18px currentColor, 0 0 42px currentColor } }
 @keyframes cw-blink { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+/* --- Creator styles: the viral talking-head looks (Devin Jatho / Crazy / Aura Glow) --- */
+@keyframes cw-fadein { from { opacity: 0 } to { opacity: 1 } }
+@keyframes cw-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-5px) } }
+@keyframes cw-crazypop { 0% { transform: scale(.5) rotate(-6deg); opacity: 0 } 60% { transform: scale(1.3) rotate(3deg); opacity: 1 } 100% { transform: scale(1.08) rotate(-2deg); opacity: 1 } }
+@keyframes cw-aurapulse { 0%,100% { text-shadow: 0 0 10px #22d3ee, 0 0 26px #a78bfa, 0 0 48px #f472b6 } 50% { text-shadow: 0 0 16px #22d3ee, 0 0 38px #a78bfa, 0 0 64px #f472b6 } }
+/* Devin Jatho: Montserrat Black 900, ALL CAPS, no outline / no hard shadow.
+   Separation is a soft fluorescent halo in the highlight colour (red by default).
+   Words fade in ~160ms as spoken; the line floats gently; the spoken word pops
+   slightly (scale 1.12) with a brighter glow. */
+.cw-style-devin-jatho { font-family: 'Montserrat', 'Arial Black', sans-serif; font-weight: 900; text-transform: uppercase; animation: cw-float 3s ease-in-out infinite; }
+.cw-style-devin-jatho .cw-word { text-shadow: 0 -1px 0 rgba(255,255,255,.6), 0 2px 0 rgba(0,0,0,.28), 0 0 10px var(--cw-hl, #ff2a2a), 0 0 26px var(--cw-hl, #ff2a2a), 0 0 54px var(--cw-hl, #ff2a2a); }
+.cw-style-devin-jatho .cw-word.cw-active { animation: cw-fadein .16s ease both; transform: scale(1.12); text-shadow: 0 -1px 0 rgba(255,255,255,.7), 0 2px 0 rgba(0,0,0,.28), 0 0 14px var(--cw-hl, #ff2a2a), 0 0 36px var(--cw-hl, #ff2a2a), 0 0 78px var(--cw-hl, #ff2a2a); }
+.cw-style-devin-jatho .cw-word.cw-past { opacity: .92; }
+/* Crazy: high-energy kinetic words — alternating tilt, hard punch, big pop on the spoken word. */
+.cw-style-crazy { font-family: 'Montserrat', 'Arial Black', sans-serif; font-weight: 900; text-transform: uppercase; }
+.cw-style-crazy .cw-word { text-shadow: 0 0 12px var(--cw-hl, #facc15), 0 3px 0 rgba(0,0,0,.4); }
+.cw-style-crazy .cw-word:nth-child(odd) { transform: rotate(-2deg); }
+.cw-style-crazy .cw-word:nth-child(even) { transform: rotate(2deg); }
+.cw-style-crazy .cw-word.cw-active { animation: cw-crazypop .22s ease both; color: var(--cw-hl, #facc15); text-shadow: 0 0 18px var(--cw-hl, #facc15), 0 0 42px var(--cw-hl, #facc15), 0 3px 0 rgba(0,0,0,.45); }
+/* Aura Glow: soft multi-colour halo (cyan / violet / pink), gentle pulse on the spoken word. */
+.cw-style-aura-glow { font-family: 'Montserrat', 'Arial Black', sans-serif; font-weight: 800; }
+.cw-style-aura-glow .cw-word { text-shadow: 0 0 10px #22d3ee, 0 0 26px #a78bfa, 0 0 48px #f472b6; }
+.cw-style-aura-glow .cw-word.cw-active { animation: cw-aurapulse 1.6s ease-in-out infinite, cw-fadein .16s ease both; transform: scale(1.08); text-shadow: 0 0 16px #22d3ee, 0 0 38px #a78bfa, 0 0 70px #f472b6; }
 .cw-word { display: inline-block; margin: 0 .14em; transition: color .12s, background .12s, transform .12s; }
 .cw-style-karaoke .cw-word.cw-active { color: var(--cw-hl, #facc15); }
 .cw-style-pop .cw-word.cw-active { animation: cw-pop .28s ease both; color: var(--cw-hl, #facc15); }

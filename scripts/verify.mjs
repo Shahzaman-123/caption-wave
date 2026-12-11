@@ -37,7 +37,30 @@ check('dist js bundle built', fs.readdirSync(path.join(root, 'dist/assets')).som
 check('dist css bundle built', fs.readdirSync(path.join(root, 'dist/assets')).some(f => f.endsWith('.css')));
 
 console.log('== styles & templates ==');
-check('exactly 8 caption styles', lib.STYLES.length === 8, String(lib.STYLES.length));
+check('exactly 11 caption styles (8 classic + 3 creator)', lib.STYLES.length === 11, String(lib.STYLES.length));
+check('devin-jatho is the first style (default)', lib.STYLES[0].id === 'devin-jatho');
+check('3 creator styles incl devin-jatho', lib.CREATOR_STYLES.length === 3 && lib.CREATOR_STYLES.includes('devin-jatho') && lib.CREATOR_STYLES.includes('crazy') && lib.CREATOR_STYLES.includes('aura-glow'));
+check('Montserrat font imported in CSS', cssSrc.includes('Montserrat'));
+check('groupWords 6 words -> 2 lines of 3', (() => { const g = lib.groupWords([1, 2, 3, 4, 5, 6].map(n => ({ text: 'w' + n })), 3, 2); return g.length === 2 && g[0].length === 3 && g[1].length === 3; })());
+check('groupWords caps at 2 lines', lib.groupWords([1, 2, 3, 4, 5, 6, 7, 8].map(n => ({ text: 'w' + n })), 3, 2).length === 2);
+check('defaultStyle en is devin-jatho', lib.defaultStyle('en') === 'devin-jatho');
+check('defaultStyle roman-ur is devin-jatho', lib.defaultStyle('roman-ur') === 'devin-jatho');
+check('defaultStyle ur stays karaoke', lib.defaultStyle('ur') === 'karaoke');
+check('devin-jatho defaults: 44px + red glow', lib.STYLE_DEFAULTS['devin-jatho'].fontSize === 44 && lib.STYLE_DEFAULTS['devin-jatho'].highlight === '#ff2a2a');
+check('devin-jatho defaults: transparent bg, no stroke', lib.STYLE_DEFAULTS['devin-jatho'].bg === 'transparent' && lib.STYLE_DEFAULTS['devin-jatho'].stroke === 0);
+check('creator templates exist', ['devin-jatho', 'crazy', 'aura-glow'].every(id => lib.TEMPLATES.some(t => t.id === id)));
+check('creator templates use creator styles', ['devin-jatho', 'crazy', 'aura-glow'].every(id => lib.TEMPLATES.find(t => t.id === id)?.style === id));
+check('demo-en uses devin-jatho', lib.demoProjects()[0].style === 'devin-jatho');
+check('demo-en glow is red', lib.demoProjects()[0].highlight === '#ff2a2a');
+check('canvas export uses Montserrat 900', appSrc.includes('Montserrat') && appSrc.includes('900'));
+check('canvas export loads Montserrat via document.fonts', appSrc.includes('document.fonts.load'));
+check('canvas export draws glow with shadowBlur', appSrc.includes('shadowBlur'));
+check('canvas export groups creator words into lines', appSrc.includes('groupWords'));
+check('creator styles grouped in preview', appSrc.includes("CREATOR_STYLES.includes(project.style)"));
+check('devin-jatho has no outline in preview', appSrc.includes("project.style === 'devin-jatho'"));
+check('loadProjects migrates old demo-en to devin-jatho', (() => { globalThis.localStorage._m.clear(); const old = lib.demoProjects(); old[0].style = 'pop'; lib.saveProjects(old); return lib.loadProjects()[0].style === 'devin-jatho'; })());
+check('loadProjects leaves user-changed demo style alone', (() => { globalThis.localStorage._m.clear(); const old = lib.demoProjects(); old[0].style = 'neon'; lib.saveProjects(old); return lib.loadProjects()[0].style === 'neon'; })());
+check('migrateDemoStyles exported', typeof lib.migrateDemoStyles === 'function');
 for (const s of lib.STYLES) {
   check(`style ${s.id} has name+desc`, Boolean(s.name && s.desc));
   check(`style ${s.id} CSS class in index.css`, cssSrc.includes(`.cw-style-${s.id}`));
@@ -116,7 +139,7 @@ check('settings localStorage key defined + used', read('src/lib/captions.js').in
 check('no server/backend dependency in package.json', !Object.keys(pkg.dependencies).some(d => /express|fastify|axios/.test(d)));
 
 console.log('== README / vibe-coder rules ==');
-for (const needle of ['localStorage', 'Encryption', 'Auth', 'API keys', 'Security', 'Scale', 'demo', 'Urdu', 'Roman Urdu', 'whisper-large-v3', 'gpt-oss-120b']) {
+for (const needle of ['localStorage', 'Encryption', 'Auth', 'API keys', 'Security', 'Scale', 'demo', 'Urdu', 'Roman Urdu', 'whisper-large-v3', 'gpt-oss-120b', 'Devin Jatho', 'Montserrat', 'Crazy', 'Aura Glow']) {
   check(`README mentions ${needle}`, readme.toLowerCase().includes(needle.toLowerCase()));
 }
 check('README marks demo data as sample/invented', /invented|sample/i.test(readme));
