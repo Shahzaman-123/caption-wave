@@ -58,6 +58,16 @@ check('canvas export draws glow with shadowBlur', appSrc.includes('shadowBlur'))
 check('canvas export groups creator words into lines', appSrc.includes('groupWords'));
 check('creator styles grouped in preview', appSrc.includes("CREATOR_STYLES.includes(project.style)"));
 check('devin-jatho has no outline in preview', appSrc.includes("project.style === 'devin-jatho'"));
+
+console.log('== devin-jatho weight fix (11 Dec) ==');
+const mainSrc = read('src/main.jsx');
+check('Montserrat 900 self-hosted woff2 asset exists', exists('src/assets/montserrat-900.js') && fs.statSync(path.join(root, 'src/assets/montserrat-900.js')).size > 40000);
+check('main.jsx registers self-hosted Montserrat via FontFace API', mainSrc.includes('FontFace') && mainSrc.includes('Montserrat') && mainSrc.includes('MONTSERRAT_WOFF2_B64'));
+check('main.jsx registers weights 800 + 900', mainSrc.includes("'800'") && mainSrc.includes("'900'"));
+check('devin-jatho CSS fattens glyphs with same-colour stroke', /\.cw-style-devin-jatho \.cw-word \{[^}]*-webkit-text-stroke: 0\.06em currentColor/.test(cssSrc));
+check('devin-jatho CSS uses paint-order stroke fill', /\.cw-style-devin-jatho \.cw-word \{[^}]*paint-order: stroke fill/.test(cssSrc));
+check('canvas devin-jatho strokeText fattening present', appSrc.includes('lineWidth = fs * 0.07') && appSrc.includes('strokeText(item.text, 0, 0)'));
+check('canvas stroke uses the fill colour', appSrc.includes('strokeStyle = project.color'));
 check('loadProjects migrates old demo-en to devin-jatho', (() => { globalThis.localStorage._m.clear(); const old = lib.demoProjects(); old[0].style = 'pop'; lib.saveProjects(old); return lib.loadProjects()[0].style === 'devin-jatho'; })());
 check('loadProjects leaves user-changed demo style alone', (() => { globalThis.localStorage._m.clear(); const old = lib.demoProjects(); old[0].style = 'neon'; lib.saveProjects(old); return lib.loadProjects()[0].style === 'neon'; })());
 check('migrateDemoStyles exported', typeof lib.migrateDemoStyles === 'function');
@@ -139,6 +149,7 @@ check('settings localStorage key defined + used', read('src/lib/captions.js').in
 check('no server/backend dependency in package.json', !Object.keys(pkg.dependencies).some(d => /express|fastify|axios/.test(d)));
 
 console.log('== README / vibe-coder rules ==');
+check('README documents self-hosted Montserrat + stroke weight', /self-hosted/i.test(readme) && /Montserrat/i.test(readme) && /stroke/i.test(readme));
 for (const needle of ['localStorage', 'Encryption', 'Auth', 'API keys', 'Security', 'Scale', 'demo', 'Urdu', 'Roman Urdu', 'whisper-large-v3', 'gpt-oss-120b', 'Devin Jatho', 'Montserrat', 'Crazy', 'Aura Glow']) {
   check(`README mentions ${needle}`, readme.toLowerCase().includes(needle.toLowerCase()));
 }

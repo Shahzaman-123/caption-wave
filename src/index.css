@@ -19,9 +19,12 @@ body { font-family: 'Inter', system-ui, sans-serif; background: #f6f7fb; color: 
 /* Devin Jatho: Montserrat Black 900, ALL CAPS, no outline / no hard shadow.
    Separation is a soft fluorescent halo in the highlight colour (red by default).
    Words fade in ~160ms as spoken; the line floats gently; the spoken word pops
-   slightly (scale 1.12) with a brighter glow. */
+   slightly (scale 1.12) with a brighter glow.
+   WEIGHT FIX 11 Dec: the glyphs get a same-colour stroke (paint-order: stroke
+   fill) so each letter reads visibly heavier — the stroke fattens the glyph
+   without closing up Montserrat's counters. Same trick in the canvas export. */
 .cw-style-devin-jatho { font-family: 'Montserrat', 'Arial Black', sans-serif; font-weight: 900; text-transform: uppercase; animation: cw-float 3s ease-in-out infinite; }
-.cw-style-devin-jatho .cw-word { text-shadow: 0 -1px 0 rgba(255,255,255,.6), 0 2px 0 rgba(0,0,0,.28), 0 0 10px var(--cw-hl, #ff2a2a), 0 0 26px var(--cw-hl, #ff2a2a), 0 0 54px var(--cw-hl, #ff2a2a); }
+.cw-style-devin-jatho .cw-word { -webkit-text-stroke: 0.06em currentColor; paint-order: stroke fill; text-shadow: 0 -1px 0 rgba(255,255,255,.6), 0 2px 0 rgba(0,0,0,.28), 0 0 10px var(--cw-hl, #ff2a2a), 0 0 26px var(--cw-hl, #ff2a2a), 0 0 54px var(--cw-hl, #ff2a2a); }
 .cw-style-devin-jatho .cw-word.cw-active { animation: cw-fadein .16s ease both; transform: scale(1.12); text-shadow: 0 -1px 0 rgba(255,255,255,.7), 0 2px 0 rgba(0,0,0,.28), 0 0 14px var(--cw-hl, #ff2a2a), 0 0 36px var(--cw-hl, #ff2a2a), 0 0 78px var(--cw-hl, #ff2a2a); }
 .cw-style-devin-jatho .cw-word.cw-past { opacity: .92; }
 /* Crazy: high-energy kinetic words — alternating tilt, hard punch, big pop on the spoken word. */
