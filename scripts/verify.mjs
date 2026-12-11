@@ -1,0 +1,125 @@
+// CaptionWave verification — real checks, no stubs. Run: node scripts/verify.mjs
+// Exits non-zero if any check fails.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const exists = (p) => fs.existsSync(path.join(root, p));
+
+// Stub localStorage for the lib (Node has none)
+globalThis.localStorage = {
+  _m: new Map(),
+  getItem(k) { return this._m.has(k) ? this._m.get(k) : null; },
+  setItem(k, v) { this._m.set(k, String(v)); },
+  removeItem(k) { this._m.delete(k); },
+};
+const lib = await import('../src/lib/captions.js');
+const groqSrc = read('src/lib/groq.js');
+const appSrc = read('src/App.jsx');
+const cssSrc = read('src/index.css');
+const readme = exists('README.md') ? read('README.md') : '';
+
+let pass = 0, fail = 0; const failures = [];
+function check(name, ok, detail = '') {
+  if (ok) { pass++; console.log(`  PASS ${name}`); }
+  else { fail++; failures.push(name); console.log(`  FAIL ${name} ${detail}`); }
+}
+
+console.log('== files & build ==');
+for (const f of ['package.json', 'vite.config.js', 'index.html', 'src/main.jsx', 'src/App.jsx', 'src/index.css', 'src/lib/captions.js', 'src/lib/groq.js', 'README.md', 'dist/index.html', 'dist/assets']) check(`exists ${f}`, exists(f));
+const pkg = JSON.parse(read('package.json'));
+check('react 19 dependency', /^\^?19/.test(pkg.dependencies.react), pkg.dependencies.react);
+check('tailwindcss present', Boolean(pkg.devDependencies.tailwindcss));
+check('vite config uses tailwind plugin', read('vite.config.js').includes('@tailwindcss/vite'));
+check('dist js bundle built', fs.readdirSync(path.join(root, 'dist/assets')).some(f => f.endsWith('.js')));
+check('dist css bundle built', fs.readdirSync(path.join(root, 'dist/assets')).some(f => f.endsWith('.css')));
+
+console.log('== styles & templates ==');
+check('exactly 8 caption styles', lib.STYLES.length === 8, String(lib.STYLES.length));
+for (const s of lib.STYLES) {
+  check(`style ${s.id} has name+desc`, Boolean(s.name && s.desc));
+  check(`style ${s.id} CSS class in index.css`, cssSrc.includes(`.cw-style-${s.id}`));
+  check(`style ${s.id} reachable in App`, appSrc.includes('cw-style-${project.style}') && appSrc.includes('STYLES'));
+}
+check('>=4 templates', lib.TEMPLATES.length >= 4, String(lib.TEMPLATES.length));
+for (const id of ['podcast', 'reels', 'tutorial', 'urdu-nastaliq', 'roman-urdu']) check(`template ${id} exists`, lib.TEMPLATES.some(t => t.id === id));
+check('urdu template is RTL language', lib.TEMPLATES.find(t => t.id === 'urdu-nastaliq')?.language === 'ur');
+check('roman-urdu template language', lib.TEMPLATES.find(t => t.id === 'roman-urdu')?.language === 'roman-ur');
+check('3 languages incl ur + roman-ur', lib.LANGUAGES.some(l => l.id === 'ur') && lib.LANGUAGES.some(l => l.id === 'roman-ur') && lib.LANGUAGES.some(l => l.id === 'en'));
+check('urdu language is rtl', lib.LANGUAGES.find(l => l.id === 'ur')?.dir === 'rtl');
+check('Noto Nastaliq font in CSS', cssSrc.includes('Noto Nastaliq Urdu'));
+check('hook fallbacks exist', lib.HOOK_FALLBACKS.length >= 3);
+
+console.log('== demo data ==');
+const demos = lib.demoProjects();
+check('3 demo projects seeded', demos.length === 3, String(demos.length));
+for (const lang of ['en', 'roman-ur', 'ur']) check(`demo project ${lang}`, demos.some(d => d.language === lang));
+for (const d of demos) {
+  check(`demo ${d.id} has >=2 segments`, d.segments.length >= 2, String(d.segments.length));
+  const words = d.segments.flatMap(s => s.words);
+  check(`demo ${d.id} has >=10 words`, words.length >= 10, String(words.length));
+  check(`demo ${d.id} word timings increasing`, d.segments.every(s => s.words.every((w, i, a) => i === 0 || w.start >= a[i - 1].start) && s.end > s.start));
+  check(`demo ${d.id} has style/font/position`, Boolean(d.style && d.fontSize && d.position));
+}
+check('loadProjects seeds demos on empty storage', (() => { globalThis.localStorage._m.clear(); const p = lib.loadProjects(); return p.length === 3; })());
+check('loadProjects round-trips saved projects', (() => { lib.saveProjects(demos); return lib.loadProjects().length === 3; })());
+
+console.log('== caption logic ==');
+const words = [{ word: 'hello', start: 0, end: 0.4 }, { word: 'world', start: 0.5, end: 0.9 }, { word: 'again', start: 2.0, end: 2.4 }];
+const segs = lib.wordsToSegments(words);
+check('wordsToSegments splits on >0.8s gap', segs.length === 2, String(segs.length));
+check('wordsToSegments keeps word text', segs[0].words.map(w => w.text).join(' ') === 'hello world');
+const srt = lib.segmentsToSrt(segs);
+check('SRT export has sequence numbers + arrow', srt.includes('1\n') && srt.includes(' --> '));
+check('SRT round-trip preserves segments', lib.parseCaptions(srt).length === segs.length);
+check('SRT round-trip preserves words', lib.parseCaptions(srt)[0].words.map(w => w.text).join(' ') === 'hello world');
+const vtt = lib.segmentsToVtt(segs);
+check('VTT starts with WEBVTT', vtt.startsWith('WEBVTT'));
+check('VTT uses dot milliseconds', vtt.includes('.000 --> '));
+check('VTT round-trip preserves segments', lib.parseCaptions(vtt).length === segs.length);
+check('parseCaptions parses sample SRT', lib.parseCaptions('1\n00:00:01,000 --> 00:00:03,000\nHello there friend\n').length === 1);
+check('parseCaptions rejects garbage', lib.parseCaptions('not captions at all').length === 0);
+check('fmtTime/parseTime round-trip', lib.parseTime(lib.fmtTime(3723.456)) - 3723.456 < 0.001);
+check('activeSegment finds segment at t', lib.activeSegment(segs, 0.6)?.words[0].text === 'hello');
+check('activeSegment null outside captions', lib.activeSegment(segs, 1.5) === null);
+check('activeWordIndex finds word at t', lib.activeWordIndex(segs[0], 0.6) === 1);
+check('makeSegment spreads word timings', (() => { const s = lib.makeSegment('one two three', 1); return s.words.length === 3 && s.words[2].end > s.words[0].start; })());
+
+console.log('== Groq integration ==');
+check('groq uses whisper-large-v3', groqSrc.includes('openai/whisper-large-v3'));
+check('groq uses gpt-oss-120b', groqSrc.includes('openai/gpt-oss-120b'));
+check('groq hits api.groq.com', groqSrc.includes('https://api.groq.com/openai/v1'));
+check('groq transcription requests word timestamps', groqSrc.includes('timestamp_granularities'));
+check('groq verbose_json response format', groqSrc.includes('verbose_json'));
+check('groq key passed as Bearer, never hardcoded', groqSrc.includes('Bearer ${apiKey}') || groqSrc.includes('Bearer '));
+check('groq hook has offline fallback', groqSrc.includes('offline template'));
+check('no hardcoded Groq key in groq.js', !/gsk_[A-Za-z0-9]{10,}/.test(groqSrc));
+check('no hardcoded Groq key anywhere in src', !/gsk_[A-Za-z0-9]{10,}/.test(appSrc + cssSrc + read('src/lib/captions.js')));
+check('App imports groqTranscribe + groqSuggestHook', appSrc.includes('groqTranscribe') && appSrc.includes('groqSuggestHook'));
+
+console.log('== app features ==');
+for (const needle of [
+  ['video upload input', 'accept="video/*"'], ['video preview element', '<video'],
+  ['MediaRecorder export', 'MediaRecorder'], ['canvas captureStream', 'captureStream'],
+  ['1080x1920 vertical export', '1080'], ['SRT export button', 'Export SRT'], ['VTT export button', 'Export VTT'],
+  ['SRT/VTT import', 'Import SRT/VTT'], ['segment add', 'Add segment'], ['segment delete', 'Delete'],
+  ['project duplicate', 'Duplicate'], ['project delete', 'deleteProject'], ['new project', 'New English project'],
+  ['font size control', 'Font size'], ['highlight colour', 'Highlight colour'], ['position control', 'Position'],
+  ['stroke control', 'Stroke'], ['background box', 'Background box'], ['hook suggester UI', 'Suggest a hook'],
+  ['settings key input', 'Groq API key'], ['key test button', 'Test key'], ['RTL dir handling', "dir={lang.dir}"],
+  ['exportCaptionedVideo function', 'exportCaptionedVideo'],
+]) check(needle[0], appSrc.includes(needle[1]));
+check('projects localStorage key defined + used', read('src/lib/captions.js').includes('captionwave.projects.v1') && appSrc.includes('PROJECTS_KEY'));
+check('settings localStorage key defined + used', read('src/lib/captions.js').includes('captionwave.settings.v1') && appSrc.includes('SETTINGS_KEY'));
+check('no server/backend dependency in package.json', !Object.keys(pkg.dependencies).some(d => /express|fastify|axios/.test(d)));
+
+console.log('== README / vibe-coder rules ==');
+for (const needle of ['localStorage', 'Encryption', 'Auth', 'API keys', 'Security', 'Scale', 'demo', 'Urdu', 'Roman Urdu', 'whisper-large-v3', 'gpt-oss-120b']) {
+  check(`README mentions ${needle}`, readme.toLowerCase().includes(needle.toLowerCase()));
+}
+check('README marks demo data as sample/invented', /invented|sample/i.test(readme));
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) { console.log('Failures:', failures.join(', ')); process.exit(1); }

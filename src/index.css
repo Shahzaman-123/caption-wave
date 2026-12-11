@@ -1,0 +1,23 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Nastaliq+Urdu:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&display=swap');
+@import "tailwindcss";
+
+body { font-family: 'Inter', system-ui, sans-serif; background: #f6f7fb; color: #111827; }
+.font-urdu { font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', serif; line-height: 2.1; }
+.font-arabic { font-family: 'Noto Sans Arabic', sans-serif; }
+
+@keyframes cw-pop { 0% { transform: scale(.4); opacity: 0 } 60% { transform: scale(1.25) } 100% { transform: scale(1); opacity: 1 } }
+@keyframes cw-bounce { 0% { transform: translateY(-14px); opacity: 0 } 55% { transform: translateY(4px) } 100% { transform: translateY(0); opacity: 1 } }
+@keyframes cw-slideup { from { transform: translateY(16px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+@keyframes cw-zoom { from { transform: scale(1.7); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+@keyframes cw-glow { 0%,100% { text-shadow: 0 0 8px currentColor, 0 0 24px currentColor } 50% { text-shadow: 0 0 18px currentColor, 0 0 42px currentColor } }
+@keyframes cw-blink { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+.cw-word { display: inline-block; margin: 0 .14em; transition: color .12s, background .12s, transform .12s; }
+.cw-style-karaoke .cw-word.cw-active { color: var(--cw-hl, #facc15); }
+.cw-style-pop .cw-word.cw-active { animation: cw-pop .28s ease both; color: var(--cw-hl, #facc15); }
+.cw-style-bounce .cw-word.cw-active { animation: cw-bounce .35s ease both; color: var(--cw-hl, #facc15); }
+.cw-style-typewriter .cw-word.cw-active { border-right: 3px solid var(--cw-hl, #facc15); animation: cw-blink .8s infinite; color: var(--cw-hl, #facc15); }
+.cw-style-neon .cw-word.cw-active { animation: cw-glow 1.2s ease-in-out infinite; color: var(--cw-hl, #22d3ee); }
+.cw-style-slide-up .cw-word.cw-active { animation: cw-slideup .3s ease both; color: var(--cw-hl, #facc15); }
+.cw-style-zoom .cw-word.cw-active { animation: cw-zoom .3s ease both; color: var(--cw-hl, #facc15); }
+.cw-style-minimal .cw-word.cw-active { font-weight: 800; color: var(--cw-hl, #111827); }
+.cw-word.cw-past { opacity: .85; }
