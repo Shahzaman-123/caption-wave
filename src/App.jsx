@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  STYLES, TEMPLATES, LANGUAGES, PROJECTS_KEY, SETTINGS_KEY,
+  STYLES, TEMPLATES, LANGUAGES, PROJECTS_KEY, SETTINGS_KEY, CREATOR_STYLES, STYLE_DEFAULTS,
   loadProjects, saveProjects, loadSettings, saveSettings,
   segmentsToSrt, segmentsToVtt, parseCaptions, activeSegment, activeWordIndex,
-  makeSegment, uid, demoProjects,
+  makeSegment, uid, demoProjects, groupWords, defaultStyle, defaultSettingsFor,
 } from './lib/captions.js';
 import { groqTranscribe, groqSuggestHook, groqTestKey } from './lib/groq.js';
+
+// Font weight / family per caption style (creator styles use Montserrat Black 900).
+const styleWeight = (style) => (style === 'aura-glow' ? 800 : CREATOR_STYLES.includes(style) ? 900 : 700);
+const styleFontFamily = (style) => (CREATOR_STYLES.includes(style) ? "'Montserrat','Arial Black',sans-serif" : undefined);
+// Devin Jatho + Aura Glow have NO outline by spec (separation is the glow); Crazy keeps its punch stroke.
+const styleStroke = (project, scale = 1) => (project.style === 'devin-jatho' || project.style === 'aura-glow' ? 'none' : (project.stroke ? `${project.stroke * scale}px rgba(0,0,0,0.85)` : 'none'));
 
 function download(name, text, type = 'text/plain') {
   const a = document.createElement('a');
@@ -21,6 +27,9 @@ function CaptionOverlay({ project, time, scale = 1 }) {
   const [posProp, posVal] = pos.split(':');
   if (!seg) return <div className="absolute inset-x-0 text-center" style={{ [posProp]: posVal }}><span className="text-white/40 text-sm">— captions appear here during playback —</span></div>;
   const ai = activeWordIndex(seg, time);
+  // Creator styles (Devin Jatho / Crazy / Aura Glow): 3 words per line, max 2 lines.
+  const lines = CREATOR_STYLES.includes(project.style) ? groupWords(seg.words, 3, 2) : [seg.words];
+  let gi = -1;
   return (
     <div className="absolute inset-x-0 px-3 text-center pointer-events-none" style={{ [posProp]: posVal }}>
       <div
@@ -29,21 +38,117 @@ function CaptionOverlay({ project, time, scale = 1 }) {
         style={{
           '--cw-hl': project.highlight, fontSize: Math.round(project.fontSize * scale),
           color: project.color, background: project.bg,
-          WebkitTextStroke: project.stroke ? `${project.stroke * scale}px rgba(0,0,0,0.85)` : 'none',
-          paintOrder: 'stroke fill', lineHeight: project.language === 'ur' ? 2 : 1.25, fontWeight: 700,
+          WebkitTextStroke: styleStroke(project, scale),
+          paintOrder: 'stroke fill', lineHeight: project.language === 'ur' ? 2 : 1.25,
+          fontWeight: styleWeight(project.style), fontFamily: styleFontFamily(project.style),
         }}
       >
-        {seg.words.map((w, i) => (
-          <span key={i} className={`cw-word ${i === ai ? 'cw-active' : i < ai ? 'cw-past' : ''}`}>{w.text}</span>
+        {lines.map((line, li) => (
+          <div key={li}>
+            {line.map((w) => { gi++; const i = gi; return (
+              <span key={i} className={`cw-word ${i === ai ? 'cw-active' : i < ai ? 'cw-past' : ''}`}>{w.text}</span>
+            ); })}
+          </div>
         ))}
       </div>
     </div>
   );
 }
 
+// Ensure Montserrat (900/800) is loaded before canvas export draws with it;
+// falls back to Arial Black if the font never arrives (e.g. offline).
+async function ensureCaptionFonts() {
+  try {
+    await Promise.race([
+      Promise.all([document.fonts.load('900 88px Montserrat'), document.fonts.load('800 88px Montserrat')]),
+      new Promise(r => setTimeout(r, 3000)),
+    ]);
+  } catch { /* Arial Black fallback in the font stack */ }
+}
+
+// Creator-style caption drawing on canvas: grouped lines (3 words/line, max 2),
+// Montserrat Black caps, fluorescent halo glow, 160ms fade-in, gentle float,
+// spoken word pops (scale 1.08–1.25) with a brighter glow. Same look as the DOM preview.
+function drawCreatorCaption(ctx, project, seg, t, W, H) {
+  const style = project.style;
+  const caps = style === 'devin-jatho' || style === 'crazy';
+  const baseFs = Math.round(project.fontSize * (W / 540)); // 44 -> 88px on a 1080-wide video
+  const glow = project.highlight || '#ff2a2a';
+  const weight = style === 'aura-glow' ? 800 : 900;
+  const ai = activeWordIndex(seg, t);
+  const lines = groupWords(seg.words, 3, 2).map(line => line.map(w => ({ ...w, text: caps ? w.text.toUpperCase() : w.text })));
+  const yBase = project.position === 'top' ? H * 0.12 : project.position === 'center' ? H * 0.48 : H * 0.88;
+  const floatY = Math.sin((t * Math.PI * 2) / 3) * baseFs * 0.06; // slow gentle float, 3s period
+  const lineH = baseFs * 1.18;
+  const fontFor = (fs) => `${weight} ${Math.round(fs)}px Montserrat, 'Arial Black', sans-serif`;
+  const wordFs = (globalIdx) => {
+    if (globalIdx !== ai) return baseFs;
+    return baseFs * (style === 'crazy' ? 1.25 : style === 'devin-jatho' ? 1.12 : 1.08);
+  };
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let gi = 0;
+  const measured = lines.map(line => {
+    const items = line.map(w => {
+      const fs = wordFs(gi); gi++;
+      ctx.font = fontFor(fs);
+      return { ...w, fs, w: ctx.measureText(w.text).width };
+    });
+    const gap = baseFs * 0.28;
+    const total = items.reduce((a, b) => a + b.w, 0) + gap * (items.length - 1);
+    return { items, total, gap };
+  });
+  const haloPass = (text, fs, color, blur, alpha) => {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.shadowColor = color; ctx.shadowBlur = blur;
+    ctx.fillStyle = color; ctx.fillText(text, 0, 0); ctx.restore();
+  };
+  lines.forEach((line, li) => {
+    const y = yBase + floatY + (li - (lines.length - 1) / 2) * lineH;
+    let x = (W - measured[li].total) / 2;
+    let idx = 0; for (let k = 0; k < li; k++) idx += lines[k].length;
+    measured[li].items.forEach((item) => {
+      const myIdx = idx; idx++;
+      const isActive = myIdx === ai;
+      // fade-in ~160ms as the word is spoken; upcoming words sit dimmed so the line stays stable
+      const alpha = t < item.start ? 0.4 : 0.4 + 0.6 * Math.min(1, (t - item.start) / 0.16);
+      const fs = item.fs;
+      const cx = x + item.w / 2;
+      ctx.save(); ctx.globalAlpha = alpha; ctx.font = fontFor(fs);
+      ctx.translate(cx, y);
+      if (style === 'crazy') ctx.rotate(isActive ? -0.05 : (myIdx % 2 === 0 ? -0.035 : 0.035));
+      // depth pass — dark offset for the bevel/emboss feel
+      ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(item.text, 0, fs * 0.05);
+      if (style === 'devin-jatho') {
+        haloPass(item.text, fs, glow, fs * 0.55, 0.55);
+        haloPass(item.text, fs, glow, fs * 0.28, 0.8);
+        if (isActive) haloPass(item.text, fs, glow, fs * 0.75, 0.9); // brighter glow on the spoken word
+        haloPass(item.text, fs, glow, fs * 0.12, 1);
+      } else if (style === 'crazy') {
+        haloPass(item.text, fs, glow, fs * 0.3, 0.8);
+      } else { // aura-glow: soft multi-colour halo
+        haloPass(item.text, fs, '#22d3ee', fs * 0.5, 0.7);
+        haloPass(item.text, fs, '#a78bfa', fs * 0.35, 0.7);
+        if (isActive) haloPass(item.text, fs, '#a78bfa', fs * 0.6, 0.9);
+        haloPass(item.text, fs, '#f472b6', fs * 0.2, 0.8);
+      }
+      if (style === 'crazy') { // punch stroke, then core
+        ctx.lineWidth = Math.max(2, fs * 0.1); ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+        ctx.strokeText(item.text, 0, 0);
+        ctx.shadowBlur = 0; ctx.fillStyle = isActive ? glow : project.color; ctx.fillText(item.text, 0, 0);
+      } else { // core with a light-sheen gradient (CC Light Sweep feel)
+        const g = ctx.createLinearGradient(0, -fs * 0.5, 0, fs * 0.5);
+        g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#ffffff'); g.addColorStop(1, '#e9e9e9');
+        ctx.shadowBlur = 0; ctx.fillStyle = g; ctx.fillText(item.text, 0, 0);
+      }
+      ctx.restore();
+      x += item.w + measured[li].gap;
+    });
+  });
+}
+
 // Export captioned video: draw video frames + captions onto a canvas, record with MediaRecorder.
 export async function exportCaptionedVideo(videoEl, project, { vertical = true, onProgress } = {}) {
   if (!videoEl || !videoEl.videoWidth) throw new Error('No video loaded — upload a video first.');
+  await ensureCaptionFonts(); // Montserrat 900/800 for creator styles (Arial Black fallback)
   const srcW = videoEl.videoWidth, srcH = videoEl.videoHeight;
   const W = vertical ? 1080 : srcW;
   const H = vertical ? 1920 : srcH;
@@ -64,7 +169,9 @@ export async function exportCaptionedVideo(videoEl, project, { vertical = true, 
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
     ctx.drawImage(videoEl, (W - dw) / 2, (H - dh) / 2, dw, dh);
     const seg = activeSegment(project.segments, t);
-    if (seg) {
+    if (seg && CREATOR_STYLES.includes(project.style)) {
+      drawCreatorCaption(ctx, project, seg, t, W, H);
+    } else if (seg) {
       const ai = activeWordIndex(seg, t);
       const fs = Math.round(project.fontSize * (W / 540));
       ctx.font = `700 ${fs}px Inter, 'Noto Nastaliq Urdu', sans-serif`;
@@ -108,12 +215,16 @@ export async function exportCaptionedVideo(videoEl, project, { vertical = true, 
   return new Blob(chunks, { type: 'video/webm' });
 }
 
-const emptyProject = (language = 'en') => ({
-  id: uid(), name: 'Untitled project', language,
-  style: language === 'ur' ? 'karaoke' : 'pop', fontSize: 40, color: '#ffffff',
-  highlight: '#facc15', bg: 'rgba(0,0,0,0.55)', position: 'center', stroke: 3,
-  createdAt: Date.now(), videoName: 'No video yet — upload one to preview', segments: [],
-});
+const emptyProject = (language = 'en') => {
+  const style = defaultStyle(language); // Devin Jatho by default (karaoke for Urdu)
+  const d = defaultSettingsFor(style);
+  return {
+    id: uid(), name: 'Untitled project', language,
+    style, fontSize: d.fontSize, color: d.color,
+    highlight: d.highlight, bg: d.bg, position: d.position, stroke: d.stroke,
+    createdAt: Date.now(), videoName: 'No video yet — upload one to preview', segments: [],
+  };
+};
 
 export default function App() {
   const [projects, setProjects] = useState(() => loadProjects());
@@ -220,6 +331,32 @@ export default function App() {
   if (!project) return <div className="p-8">No projects — <button className="underline" onClick={resetDemo}>restore demo projects</button></div>;
 
   const seg = activeSegment(project.segments, time);
+
+  // Live style-preview card for the Templates & Styles page (grouped lines for creator styles).
+  const styleCard = (s) => {
+    const previewWords = ['Watch', 'this', 'word', 'light', 'up'];
+    const lines = CREATOR_STYLES.includes(s.id) ? groupWords(previewWords.map(w => ({ text: w })), 3, 2) : [previewWords.map(w => ({ text: w }))];
+    const hl = STYLE_DEFAULTS[s.id]?.highlight || '#facc15';
+    let gi = -1;
+    return (
+      <div key={s.id} className="bg-black rounded-xl p-4 relative overflow-hidden min-h-28">
+        <span className="absolute top-2 left-3 text-white/60 text-xs font-semibold">{s.name} — {s.desc}</span>
+        {s.id === 'devin-jatho' && <span className="absolute top-2 right-3 bg-red-500 text-white text-[11px] font-bold px-2 py-0.5 rounded-full">★ Featured</span>}
+        <div className={`absolute inset-x-0 top-9 bottom-0 flex flex-col items-center justify-center cw-style-${s.id}`}>
+          <span style={{ '--cw-hl': hl, fontSize: 30, color: '#fff', fontWeight: styleWeight(s.id), fontFamily: styleFontFamily(s.id) }}>
+            {lines.map((line, li) => (
+              <div key={li}>
+                {line.map((w) => { gi++; const i = gi; return (
+                  <span key={w.text} className={`cw-word ${i === 2 ? 'cw-active' : ''}`}>{w.text}</span>
+                ); })}
+              </div>
+            ))}
+          </span>
+        </div>
+        <button onClick={() => { updateProject({ style: s.id, ...(STYLE_DEFAULTS[s.id] || {}) }); setView('editor'); }} className="absolute bottom-2 right-2 bg-white/90 text-xs font-semibold px-2 py-1 rounded">Use this style</button>
+      </div>
+    );
+  };
 
   return (
     <div className="min-h-screen">
@@ -393,8 +530,15 @@ export default function App() {
                 <div className="grid grid-cols-2 gap-3 text-sm">
                   <label>Animation style
                     <select value={project.style} onChange={e => updateProject({ style: e.target.value })} className="block w-full border rounded-lg px-2 py-2 mt-1">
-                      {STYLES.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select></label>
+                      <optgroup label="Creator styles — the viral looks">
+                        {STYLES.filter(s => CREATOR_STYLES.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </optgroup>
+                      <optgroup label="Classic styles">
+                        {STYLES.filter(s => !CREATOR_STYLES.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                      </optgroup>
+                    </select>
+                    {project.style === 'devin-jatho' && <span className="text-xs text-gray-500">Devin Jatho: Montserrat Black caps, 3 words/line — Highlight colour below = glow colour (red by default).</span>}
+                  </label>
                   <label>Position
                     <select value={project.position} onChange={e => updateProject({ position: e.target.value })} className="block w-full border rounded-lg px-2 py-2 mt-1">
                       <option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option>
@@ -441,21 +585,14 @@ export default function App() {
                 </article>
               ))}
             </div>
-            <h2 className="font-bold mb-2">All 8 word animations — live preview</h2>
+            <h2 className="font-bold mb-2">⭐ Creator styles — the viral looks</h2>
+            <p className="text-sm text-gray-600 mb-3">Devin Jatho is the default: Montserrat Black caps, a soft red fluorescent halo (no outline), 3 words per line. Change the glow colour from the Highlight colour in the editor.</p>
+            <div className="grid md:grid-cols-2 gap-4 mb-6">
+              {STYLES.filter(s => CREATOR_STYLES.includes(s.id)).map(styleCard)}
+            </div>
+            <h2 className="font-bold mb-2">Classic styles — 8 word animations</h2>
             <div className="grid md:grid-cols-2 gap-4">
-              {STYLES.map(s => (
-                <div key={s.id} className="bg-black rounded-xl p-4 relative overflow-hidden min-h-28">
-                  <span className="absolute top-2 left-3 text-white/60 text-xs font-semibold">{s.name} — {s.desc}</span>
-                  <div className={`absolute inset-0 flex items-center justify-center cw-style-${s.id}`}>
-                    <span style={{ '--cw-hl': '#facc15', fontSize: 30, color: '#fff', fontWeight: 700 }}>
-                      {['Watch', 'this', 'word', 'light', 'up'].map((w, i) => (
-                        <span key={w} className={`cw-word ${i === 2 ? 'cw-active' : ''}`}>{w}</span>
-                      ))}
-                    </span>
-                  </div>
-                  <button onClick={() => { updateProject({ style: s.id }); setView('editor'); }} className="absolute bottom-2 right-2 bg-white/90 text-xs font-semibold px-2 py-1 rounded">Use this style</button>
-                </div>
-              ))}
+              {STYLES.filter(s => !CREATOR_STYLES.includes(s.id)).map(styleCard)}
             </div>
           </section>
         )}

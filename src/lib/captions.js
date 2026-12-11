@@ -1,7 +1,13 @@
 // CaptionWave core: SRT/VTT parse+export, word grouping, styles, templates, demo data.
 // All demo caption text is invented/sample data for demonstration only.
 
+// Creator styles first (the viral talking-head looks), then the 8 classic styles.
+export const CREATOR_STYLES = ['devin-jatho', 'crazy', 'aura-glow'];
+
 export const STYLES = [
+  { id: 'devin-jatho', name: 'Devin Jatho', desc: 'The viral creator look — Montserrat Black caps, red glow' },
+  { id: 'crazy', name: 'Crazy', desc: 'High-energy kinetic words — big pops, tilts, punchy highlight' },
+  { id: 'aura-glow', name: 'Aura Glow', desc: 'Soft colourful glow — cyan/violet/pink halo, gentle pulse' },
   { id: 'karaoke', name: 'Karaoke Highlight', desc: 'Active word turns highlight colour' },
   { id: 'pop', name: 'Pop', desc: 'Active word pops in with a scale bounce' },
   { id: 'bounce', name: 'Bounce', desc: 'Active word bounces down from above' },
@@ -12,7 +18,34 @@ export const STYLES = [
   { id: 'minimal', name: 'Minimal', desc: 'Clean bold active word, no motion' },
 ];
 
+// Per-style defaults for new projects / templates. For Devin Jatho the
+// highlight colour IS the glow colour (red #ff2a2a by default, adjustable).
+export const STYLE_DEFAULTS = {
+  'devin-jatho': { fontSize: 44, color: '#ffffff', highlight: '#ff2a2a', bg: 'transparent', position: 'center', stroke: 0 },
+  'crazy': { fontSize: 48, color: '#ffffff', highlight: '#facc15', bg: 'transparent', position: 'center', stroke: 4 },
+  'aura-glow': { fontSize: 40, color: '#ffffff', highlight: '#c084fc', bg: 'transparent', position: 'center', stroke: 0 },
+  'karaoke': { fontSize: 40, color: '#ffffff', highlight: '#facc15', bg: 'rgba(0,0,0,0.55)', position: 'center', stroke: 3 },
+};
+
+// Devin Jatho is the default for Latin-script projects; Urdu (Nastaliq) keeps karaoke.
+export function defaultStyle(language) { return language === 'ur' ? 'karaoke' : 'devin-jatho'; }
+export function defaultSettingsFor(style) {
+  return STYLE_DEFAULTS[style] || { fontSize: 40, color: '#ffffff', highlight: '#facc15', bg: 'rgba(0,0,0,0.55)', position: 'center', stroke: 3 };
+}
+
+// Group words into lines of `perLine`, capped at `maxLines` (Devin Jatho: 3 per line, max 2).
+export function groupWords(words, perLine = 3, maxLines = 2) {
+  const lines = [];
+  for (let i = 0; i < words.length && lines.length < maxLines; i += perLine) {
+    lines.push(words.slice(i, i + perLine));
+  }
+  return lines;
+}
+
 export const TEMPLATES = [
+  { id: 'devin-jatho', name: 'Devin Jatho', desc: 'The viral creator look — Montserrat Black caps, red glow, 3 words per line', style: 'devin-jatho', fontSize: 44, color: '#ffffff', highlight: '#ff2a2a', bg: 'transparent', position: 'center', stroke: 0, language: 'en' },
+  { id: 'crazy', name: 'Crazy', desc: 'High-energy kinetic words for hype clips', style: 'crazy', fontSize: 48, color: '#ffffff', highlight: '#facc15', bg: 'transparent', position: 'center', stroke: 4, language: 'en' },
+  { id: 'aura-glow', name: 'Aura Glow', desc: 'Soft colourful glow for calm / aesthetic clips', style: 'aura-glow', fontSize: 40, color: '#ffffff', highlight: '#c084fc', bg: 'transparent', position: 'center', stroke: 0, language: 'en' },
   { id: 'podcast', name: 'Podcast', desc: 'Calm, readable, bottom captions', style: 'karaoke', fontSize: 28, color: '#ffffff', highlight: '#facc15', bg: 'rgba(0,0,0,0.65)', position: 'bottom', stroke: 2, language: 'en' },
   { id: 'reels', name: 'Reels', desc: 'Big punchy centre captions for vertical video', style: 'pop', fontSize: 44, color: '#ffffff', highlight: '#facc15', bg: 'transparent', position: 'center', stroke: 3, language: 'en' },
   { id: 'tutorial', name: 'Tutorial', desc: 'Clear minimal captions, easy to follow', style: 'minimal', fontSize: 26, color: '#111827', highlight: '#7c3aed', bg: 'rgba(255,255,255,0.85)', position: 'bottom', stroke: 0, language: 'en' },
@@ -123,7 +156,7 @@ function demoWords(text, start, durPerWord = 0.42) {
 export function demoProjects() {
   const en = {
     id: 'demo-en', name: 'Demo — English Talking Head (sample)', language: 'en',
-    style: 'pop', fontSize: 40, color: '#ffffff', highlight: '#facc15', bg: 'rgba(0,0,0,0.55)', position: 'center', stroke: 3,
+    style: 'devin-jatho', fontSize: 44, color: '#ffffff', highlight: '#ff2a2a', bg: 'transparent', position: 'center', stroke: 0,
     createdAt: Date.now(), videoName: 'No video yet — upload one to preview',
     segments: [
       demoWords('Welcome back to the channel, today we build something real.', 0.0),
@@ -134,7 +167,7 @@ export function demoProjects() {
   };
   const roman = {
     id: 'demo-roman-ur', name: 'Demo — Roman Urdu Reels (sample)', language: 'roman-ur',
-    style: 'bounce', fontSize: 42, color: '#ffffff', highlight: '#f472b6', bg: 'transparent', position: 'center', stroke: 3,
+    style: 'crazy', fontSize: 48, color: '#ffffff', highlight: '#f472b6', bg: 'transparent', position: 'center', stroke: 4,
     createdAt: Date.now(), videoName: 'No video yet — upload one to preview',
     segments: [
       demoWords('Assalam o Alaikum dosto, aaj hum captions banayenge.', 0.0),
@@ -159,10 +192,23 @@ export function demoProjects() {
 export const PROJECTS_KEY = 'captionwave.projects.v1';
 export const SETTINGS_KEY = 'captionwave.settings.v1';
 
+// One-time migration (Dec 2026): demo projects saved with the old defaults
+// (pop / bounce) are upgraded to the new creator defaults — but only if the
+// user never changed the style themselves, so a deliberate choice is never reset.
+const OLD_DEMO_STYLE = { 'demo-en': 'pop', 'demo-roman-ur': 'bounce' };
+export function migrateDemoStyles(list) {
+  const fresh = Object.fromEntries(demoProjects().map(d => [d.id, d]));
+  return list.map(p => {
+    const f = fresh[p.id];
+    if (!f || OLD_DEMO_STYLE[p.id] !== p.style) return p;
+    return { ...p, style: f.style, fontSize: f.fontSize, color: f.color, highlight: f.highlight, bg: f.bg, position: f.position, stroke: f.stroke };
+  });
+}
+
 export function loadProjects() {
   try {
     const raw = localStorage.getItem(PROJECTS_KEY);
-    if (raw) { const p = JSON.parse(raw); if (Array.isArray(p) && p.length) return p; }
+    if (raw) { const p = JSON.parse(raw); if (Array.isArray(p) && p.length) return migrateDemoStyles(p); }
   } catch { /* ignore */ }
   const demos = demoProjects();
   try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(demos)); } catch { /* ignore */ }
