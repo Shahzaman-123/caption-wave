@@ -2,15 +2,16 @@
 
 Word-by-word animated captions for talking-head videos — Samsaam.io-style, but with an **Urdu / Roman Urdu edge** Samsaam doesn't have.
 
-Upload a video → transcribe it with Groq Whisper (real word-level timestamps) → pick one of 8 animated caption styles → export a captioned vertical video. Everything runs in your browser. No server, no upload, no monthly fee.
+Upload a video → transcribe it with Groq Whisper (real word-level timestamps) → pick one of 11 animated caption styles, led by the viral **Devin Jatho** look → export a captioned vertical video. Everything runs in your browser. No server, no upload, no monthly fee.
 
 ## Features
 
 - **Video upload + synced preview** — local video file, captions highlight word-by-word as it plays.
 - **Real transcription** — Groq Whisper `openai/whisper-large-v3` with `timestamp_granularities=word`, via your own API key (Settings). No key? Manual caption entry + SRT/VTT import still work.
 - **Caption editor (full CRUD)** — edit any word/timing, add/remove segments, import/export SRT and VTT (round-trip verified).
-- **8 animated styles** — Karaoke Highlight, Pop, Bounce, Typewriter, Neon Glow, Slide Up, Zoom, Minimal.
-- **6 templates** — Podcast, Reels, Tutorial, Urdu Nastaliq, Roman Urdu Reels, Neon Night.
+- **11 animated styles** — **Devin Jatho** (the viral creator look, default), **Crazy**, **Aura Glow**, plus the 8 classics: Karaoke Highlight, Pop, Bounce, Typewriter, Neon Glow, Slide Up, Zoom, Minimal.
+- **Devin Jatho spec** — Montserrat Black 900, ALL CAPS, 88px on a 1080×1920 video (scales with the font-size control). No outline, no hard shadow — separation comes from a soft fluorescent halo in the highlight colour (red `#ff2a2a` by default; change it with the Highlight colour control). 3 words per line, max 2 lines. Words fade in ~160ms as spoken, the line floats gently while on screen, and the spoken word pops slightly (scale ~1.12) with a brighter glow. The same glow / float / pop renders in the live preview and in the exported video (canvas + MediaRecorder). Depth and sheen come from layered shadows and a light gradient, in the spirit of the After Effects recipe (Deep Glow + bevel/emboss + light sweep).
+- **9 templates** — Devin Jatho, Crazy, Aura Glow, Podcast, Reels, Tutorial, Urdu Nastaliq, Roman Urdu Reels, Neon Night.
 - **Urdu + Roman Urdu** — RTL Urdu rendered in Noto Nastaliq Urdu, Roman Urdu typed captions, English. Language toggle per project.
 - **Styling controls** — font size, text colour, highlight colour, background box, position (bottom / centre / top), stroke.
 - **Export captioned video** — canvas + MediaRecorder, 1080×1920 vertical (Reels/TikTok/Shorts) or match source size, `.webm`. Plus SRT/VTT export.
@@ -21,8 +22,8 @@ Upload a video → transcribe it with Groq Whisper (real word-level timestamps) 
 
 On first load the app seeds three demo projects so it shows real content immediately:
 
-1. **Demo — English Talking Head** — sample English captions ("Welcome back to the channel…").
-2. **Demo — Roman Urdu Reels** — sample Roman Urdu captions ("Assalam o Alaikum dosto…").
+1. **Demo — English Talking Head** — sample English captions ("Welcome back to the channel…"), styled in **Devin Jatho** (red glow) by default.
+2. **Demo — Roman Urdu Reels** — sample Roman Urdu captions ("Assalam o Alaikum dosto…"), styled in **Crazy** by default.
 3. **Demo — Urdu Nastaliq** — sample Urdu captions in Nastaliq script.
 
 All demo caption text is invented sample text, not real video transcripts. Restore them anytime from Dashboard → "Restore demo projects".
@@ -51,6 +52,6 @@ node scripts/verify.mjs   # verification checks (see below)
 
 ## Verification
 
-`scripts/verify.mjs` runs real checks (no stubs): demo data present, word-timestamp grouping, SRT/VTT round-trips, all 8 styles render (CSS classes present), export function present, settings key storage, no hardcoded API key, README coverage. Run it — it must print all-pass before any deploy.
+`scripts/verify.mjs` runs real checks (no stubs): demo data present, word-timestamp grouping, SRT/VTT round-trips, all 11 styles render (CSS classes present), Devin Jatho defaults + 3-words-per-line grouping + canvas glow code, export function present, settings key storage, no hardcoded API key, README coverage. Run it — it must print all-pass before any deploy.
 
 Headless screenshots live in `verification/` (Dashboard, Editor, Preview with captions, Templates/Styles, Settings).
